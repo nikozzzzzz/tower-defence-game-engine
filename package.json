@@ -1,0 +1,22 @@
+{
+  "name": "tower-defence-game-engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "dev": "vite",
+    "test": "tsx --test tests/*.test.ts",
+    "test:browser": "node tests/browser.mjs",
+    "spec": "openspec"
+  },
+  "devDependencies": {
+    "@fission-ai/openspec": "2.3.0",
+    "@types/node": "24.10.1",
+    "phaser": "4.2.1",
+    "playwright": "1.65.1",
+    "tsx": "4.20.6",
+    "typescript": "5.9.3",
+    "vite": "7.3.8"
+  }
+}

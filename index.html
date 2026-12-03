@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Tower Defence Game Engine</title>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Tower Defence Game Engine</h1>
+        <span><label for="map">Map</label> <select id="map"></select></span>
+      </header>
+      <div id="field" aria-label="Battlefield"></div>
+      <footer>
+        <output id="status" aria-label="Battle status"></output>
+        <div class="controls">
+          <span><label for="site">Build site</label> <select id="site"></select></span>
+          <span><label for="tower">Tower</label> <select id="tower"></select></span>
+          <button id="build">Build</button>
+          <button id="wave">Send wave</button>
+          <button id="retry">Restart</button>
+        </div>
+      </footer>
+    </main>
+    <script type="module" src="/example/main.ts"></script>
+  </body>
+</html>

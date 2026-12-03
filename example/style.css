@@ -1,0 +1,16 @@
+:root {
+  color-scheme: dark;
+  font: 16px system-ui, sans-serif;
+  background: #0b1917;
+  color: #ebf4e9;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 840px; margin: auto; padding: clamp(12px, 4vw, 32px); }
+header, .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+header { justify-content: space-between; margin-block-end: 16px; }
+h1 { font-size: clamp(1.45rem, 4.5vw, 2.2rem); margin: 0; }
+#field { width: 100%; aspect-ratio: 2; border: 1px solid #537063; }
+footer { margin-block-start: 16px; display: grid; gap: 12px; }
+button, select { font: inherit; padding: .4rem .65rem; }
