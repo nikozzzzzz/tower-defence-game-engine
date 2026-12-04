@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
-import { Battle, FixedClock, Progress } from '../src';
-import { example } from './campaign';
+import { Battle, compileCampaign, exportCampaignJson, FixedClock, importCampaignJson, Progress, type CampaignDefinition } from '../src';
+import { example, exampleDefinition } from './campaign';
 import './style.css';
 
-const storageKey = `td-engine-example:${example.id}`;
+const storageKey = (id: string) => `td-engine-example:${id}`;
 const mapSelect = document.querySelector<HTMLSelectElement>('#map')!;
 const siteSelect = document.querySelector<HTMLSelectElement>('#site')!;
 const towerSelect = document.querySelector<HTMLSelectElement>('#tower')!;
@@ -11,21 +11,31 @@ const status = document.querySelector<HTMLOutputElement>('#status')!;
 const build = document.querySelector<HTMLButtonElement>('#build')!;
 const wave = document.querySelector<HTMLButtonElement>('#wave')!;
 const retry = document.querySelector<HTMLButtonElement>('#retry')!;
+const importButton = document.querySelector<HTMLButtonElement>('#import')!;
+const exportButton = document.querySelector<HTMLButtonElement>('#export')!;
+const fileInput = document.querySelector<HTMLInputElement>('#campaign-file')!;
+const message = document.querySelector<HTMLElement>('#campaign-message')!;
 const clock = new FixedClock();
-const saved = () => { try { return localStorage.getItem(storageKey); } catch { return null; } };
-const progress = new Progress(example, saved());
+const saved = (id: string) => { try { return localStorage.getItem(storageKey(id)); } catch { return null; } };
+let definition: CampaignDefinition = exampleDefinition;
+let campaign = example;
+let progress = new Progress(campaign, saved(campaign.id));
 let battle = new Battle(example, example.maps[0].id);
 let recorded = false;
 
-for (const map of example.maps) mapSelect.add(new Option(map.name, map.id));
-for (const [id, tower] of example.towers) towerSelect.add(new Option(`${id} (${tower.cost})`, id));
+function showCampaign() {
+  mapSelect.replaceChildren(...campaign.maps.map(map => new Option(map.name, map.id)));
+  towerSelect.replaceChildren(...Array.from(campaign.towers, ([id, tower]) => new Option(`${id} (${tower.cost})`, id)));
+  updateMaps();
+  reset(mapSelect.value);
+}
 
 function updateMaps() {
   for (const option of mapSelect.options) option.disabled = !progress.unlocked(option.value);
 }
 
 function reset(mapId: string) {
-  battle = new Battle(example, mapId);
+  battle = new Battle(campaign, mapId);
   recorded = false;
   clock.reset();
   siteSelect.replaceChildren(...battle.map.sites.map((_, i) => new Option(`Site ${i + 1}`, String(i))));
@@ -36,8 +46,7 @@ retry.onclick = () => reset(mapSelect.value);
 build.onclick = () => battle.build(Number(siteSelect.value), towerSelect.value);
 wave.onclick = () => battle.sendWave();
 document.addEventListener('visibilitychange', () => clock.reset());
-updateMaps();
-reset(mapSelect.value);
+showCampaign();
 
 let drawing: Phaser.GameObjects.Graphics;
 new Phaser.Game({
@@ -51,7 +60,8 @@ new Phaser.Game({
     create(this: Phaser.Scene) {
       drawing = this.add.graphics();
       this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-        const index = battle.map.sites.findIndex(([x, y]) => Math.hypot(x - pointer.x, y - pointer.y) < 19);
+        const index = battle.map.sites.findIndex(([x, y]) =>
+          Math.hypot(drawing.x + x * drawing.scaleX - pointer.x, drawing.y + y * drawing.scaleY - pointer.y) < 19);
         if (index >= 0) siteSelect.value = String(index);
       });
     },
@@ -59,6 +69,8 @@ new Phaser.Game({
       clock.advance(elapsed / 1000, 1, () => battle.tick());
       const state = battle.snapshot();
       drawing.clear();
+      const fit = Math.min(example.width / campaign.width, example.height / campaign.height);
+      drawing.setScale(fit).setPosition((example.width - campaign.width * fit) / 2, (example.height - campaign.height * fit) / 2);
       drawing.lineStyle(24, 0x83917c);
       for (const path of battle.map.paths) {
         const [start, ...rest] = path.points;
@@ -80,15 +92,46 @@ new Phaser.Game({
       if (result && !recorded) {
         recorded = true;
         progress.record(result);
-        try { localStorage.setItem(storageKey, progress.serialize()); } catch { /* Continue in memory. */ }
+        try { localStorage.setItem(storageKey(campaign.id), progress.serialize()); } catch { /* Continue in memory. */ }
         updateMaps();
       }
       const info = result ? (result.won ? 'Victory' : 'Defeat') : battle.map.waves[state.wavesCleared].name;
       const hud = `Gold ${state.gold} · Base ${state.baseHealth} · Waves ${state.wavesCleared}/${battle.map.waves.length} · ${info}`;
       if (status.value !== hud) status.value = hud;
-      build.disabled = !!result || state.gold < example.towers.get(towerSelect.value)!.cost
+      build.disabled = !!result || state.gold < campaign.towers.get(towerSelect.value)!.cost
         || state.towers.some(tower => tower.site === Number(siteSelect.value));
       wave.disabled = state.phase !== 'prepare';
     },
   },
 });
+
+importButton.onclick = () => fileInput.click();
+fileInput.onchange = async () => {
+  const file = fileInput.files?.[0];
+  if (!file) return;
+  importButton.disabled = true;
+  try {
+    const incoming = importCampaignJson(await file.text());
+    const compiled = compileCampaign(incoming);
+    definition = incoming;
+    campaign = compiled;
+    progress = new Progress(campaign, saved(campaign.id));
+    showCampaign();
+    message.textContent = `Loaded ${campaign.id}.`;
+  } catch (error) {
+    message.textContent = error instanceof Error ? error.message : 'Could not load this campaign.';
+  } finally {
+    fileInput.value = '';
+    importButton.disabled = false;
+  }
+};
+
+exportButton.onclick = () => {
+  const blob = new Blob([exportCampaignJson(definition)], { type: 'application/json' });
+  const href = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = href;
+  link.download = `${campaign.id}.json`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(href), 1000);
+};

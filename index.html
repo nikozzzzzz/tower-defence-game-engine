@@ -11,6 +11,12 @@
         <h1>Tower Defence Game Engine</h1>
         <span><label for="map">Map</label> <select id="map"></select></span>
       </header>
+      <div class="controls campaign-files">
+        <button id="import">Import campaign JSON</button>
+        <input id="campaign-file" type="file" accept=".json,application/json" hidden>
+        <button id="export">Export campaign JSON</button>
+      </div>
+      <p id="campaign-message" role="status"></p>
       <div id="field" aria-label="Battlefield"></div>
       <footer>
         <output id="status" aria-label="Battle status"></output>

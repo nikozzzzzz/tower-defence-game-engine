@@ -38,6 +38,8 @@ npm run dev -- --host 0.0.0.0 --strictPort
 
 Open `http://localhost:5173` on the Docker host. For a remote host, use `ssh -L 5173:127.0.0.1:5173 <preview-host>` to open the same address on your machine. Choose a build site, place a tower, and send the first wave. Win **The Ford** to unlock **Twin Bridges**.
 
+Use **Export campaign JSON** to download the active campaign and **Import campaign JSON** to play a campaign file. Importing starts a new battle and loads progress for the imported campaign ID. A file with an error leaves the active battle available.
+
 ## Author a campaign
 
 Use [the two-map campaign](example/campaign.ts) as a starting point. The public entry point is [`src/index.ts`](src/index.ts).
@@ -77,6 +79,20 @@ const saved = progress.serialize();
 - **Coordinates and timing.** Waypoints and build sites are `[x, y]` pairs in world units. Routes on the same map end at the same base. Lane and site indices start at zero. Enemy speed is in world units per second, and spawn times and fire intervals are in seconds.
 - **Game loop.** The snippet advances ticks directly for a headless run. An interactive client drives `tick()` at 60 Hz, draws `snapshot()`, and uses the boolean return values of `build()` and `sendWave()` to detect rejected commands. See how [the Phaser example](example/main.ts) uses `FixedClock` to convert frame time to simulation ticks.
 - **Save data.** Keep campaign and map IDs stable. Restore the serialized record with `new Progress(campaign, saved)` and call `unlocked(mapId)` when building the map menu. The client decides whether to enforce map unlocks before constructing a battle.
+
+## Campaign JSON format
+
+Version 1 wraps the authored [campaign definition](src/campaign.ts) in a JSON document with two fields. `version` is the number `1`. `campaign` contains `id`, `width`, `height`, `rules`, `towers`, `enemies`, and `maps`. Map order determines progression. Lane and build site order determine their zero-based indices.
+
+```ts
+import { compileCampaign, exportCampaignJson, importCampaignJson } from './src/index';
+
+const definition = importCampaignJson(fileContents);
+const playable = compileCampaign(definition);
+const json = exportCampaignJson(definition);
+```
+
+Use JSON text as the import input. Both transfer functions validate the definition and throw a `CampaignFormatError` with a `path` such as `$.campaign.maps[0].waves[0].groups[0].lane`. The format rejects unknown fields and unsupported versions. Campaign files contain content only. Player records continue to use the separate `Progress` save format.
 
 ## Repository map
 

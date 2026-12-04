@@ -18,10 +18,10 @@ const smallCampaign = {
 test('the campaign compiler rejects broken lane and enemy references', () => {
   const source = structuredClone(smallCampaign);
   source.maps[0].waves[0].groups[0].lane = 2;
-  assert.throws(() => compileCampaign(source), /gate: invalid wave spawn groups/);
+  assert.throws(() => compileCampaign(source), /groups\[0\]\.lane: Lane index is outside/);
   source.maps[0].waves[0].groups[0].lane = 1;
   source.maps[0].waves[0].groups[0].enemy = 'missing';
-  assert.throws(() => compileCampaign(source), /gate: invalid wave spawn groups/);
+  assert.throws(() => compileCampaign(source), /groups\[0\]\.enemy: Unknown enemy ID/);
 });
 
 test('the same commands and ticks produce the same battle and one reward per kill', () => {

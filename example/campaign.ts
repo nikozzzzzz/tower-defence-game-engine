@@ -1,6 +1,6 @@
-import { compileCampaign } from '../src';
+import { compileCampaign, type CampaignDefinition } from '../src';
 
-export const example = compileCampaign({
+export const exampleDefinition = {
   id: 'river-crossing',
   width: 760,
   height: 380,
@@ -45,4 +45,6 @@ export const example = compileCampaign({
       ],
     },
   ],
-});
+} satisfies CampaignDefinition;
+
+export const example = compileCampaign(exampleDefinition);
