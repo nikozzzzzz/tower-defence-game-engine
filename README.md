@@ -46,6 +46,10 @@ Open **Edit maps** and choose a map, or select **New map** to start with a route
 
 Select **Apply changes** to validate the draft and update the campaign. If the map is unlocked, the demo opens it. **Cancel** discards the draft. Use **Export campaign JSON** after applying to keep a copy of the updated campaign. Keep IDs stable to preserve existing play records.
 
+Use the wheel or **Zoom in** and **Zoom out** to inspect a section. Drag with **Pan view** or the middle mouse button to move around. **Fit map** restores the overview. The grid spacing controls pointer snapping when **Snap to grid** is enabled. X and Y fields still accept exact coordinates.
+
+Use **Undo** and **Redo** or **Ctrl/Cmd+Z** and **Ctrl/Cmd+Shift+Z** to revisit draft changes. A drag counts as one edit. When a tower is selected for a build site, highlighted route segments show the parts within range. A validation failure opens the affected map and highlights the relevant point or field when available.
+
 ## Author a campaign
 
 Use [the two-map campaign](example/campaign.ts) as a starting point. The public entry point is [`src/index.ts`](src/index.ts).

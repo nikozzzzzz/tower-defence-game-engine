@@ -21,3 +21,10 @@
 .editor-actions [data-apply] { background: #bce2b8; color: #142521; border: 1px solid #bce2b8; font-weight: 650; }
 .map-editor [data-editor-message] { color: #ffd09d; overflow-wrap: anywhere; }
 .map-editor [data-editor-message]:empty { display: none; }
+.editor-viewport { align-items: center; }
+.editor-viewport output { min-width: 3.5rem; text-align: center; font-variant-numeric: tabular-nums; }
+.editor-controls .editor-check { display: flex; align-items: center; gap: 6px; }
+.editor-check input { width: auto; }
+.map-editor [data-coverage] { margin-block: 8px; color: #a7ded9; font-size: .85rem; }
+.map-editor [data-coverage]:empty { display: none; }
+.map-editor [aria-invalid='true'] { outline: 2px solid #ff9e84; outline-offset: 2px; }
