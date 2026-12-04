@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
-import { Battle, compileCampaign, exportCampaignJson, FixedClock, importCampaignJson, Progress, type CampaignDefinition } from '../src';
+import { Battle, compileCampaign, exportCampaignJson, FixedClock, importCampaignJson, Progress, type Campaign, type CampaignDefinition } from '../src';
 import { example, exampleDefinition } from './campaign';
+import { createMapEditor } from './map-editor';
 import './style.css';
 
 const storageKey = (id: string) => `td-engine-example:${id}`;
@@ -23,12 +24,29 @@ let progress = new Progress(campaign, saved(campaign.id));
 let battle = new Battle(example, example.maps[0].id);
 let recorded = false;
 
-function showCampaign() {
+function showCampaign(mapId?: string) {
   mapSelect.replaceChildren(...campaign.maps.map(map => new Option(map.name, map.id)));
   towerSelect.replaceChildren(...Array.from(campaign.towers, ([id, tower]) => new Option(`${id} (${tower.cost})`, id)));
   updateMaps();
+  if (mapId && progress.unlocked(mapId)) mapSelect.value = mapId;
   reset(mapSelect.value);
 }
+
+function activateCampaign(incoming: CampaignDefinition, compiled: Campaign, mapId?: string) {
+  definition = incoming;
+  campaign = compiled;
+  progress = new Progress(campaign, saved(campaign.id));
+  showCampaign(mapId);
+}
+
+const editor = createMapEditor((incoming, compiled, mapId) => {
+  activateCampaign(incoming, compiled, mapId);
+  const edited = compiled.maps.find(map => map.id === mapId)!;
+  message.textContent = mapSelect.value === mapId
+    ? `Applied changes to ${edited.name}.`
+    : `Applied changes to ${edited.name}. Win the preceding map to play it.`;
+}, () => clock.reset());
+document.querySelector<HTMLButtonElement>('#edit-maps')!.onclick = () => editor.open(definition, mapSelect.value);
 
 function updateMaps() {
   for (const option of mapSelect.options) option.disabled = !progress.unlocked(option.value);
@@ -66,7 +84,7 @@ new Phaser.Game({
       });
     },
     update(_time: number, elapsed: number) {
-      clock.advance(elapsed / 1000, 1, () => battle.tick());
+      if (!editor.active) clock.advance(elapsed / 1000, 1, () => battle.tick());
       const state = battle.snapshot();
       drawing.clear();
       const fit = Math.min(example.width / campaign.width, example.height / campaign.height);
@@ -113,10 +131,7 @@ fileInput.onchange = async () => {
   try {
     const incoming = importCampaignJson(await file.text());
     const compiled = compileCampaign(incoming);
-    definition = incoming;
-    campaign = compiled;
-    progress = new Progress(campaign, saved(campaign.id));
-    showCampaign();
+    activateCampaign(incoming, compiled);
     message.textContent = `Loaded ${campaign.id}.`;
   } catch (error) {
     message.textContent = error instanceof Error ? error.message : 'Could not load this campaign.';

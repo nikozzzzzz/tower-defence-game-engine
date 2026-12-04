@@ -1,0 +1,23 @@
+.map-editor {
+  width: min(980px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  border: 1px solid #527065;
+  border-radius: 8px;
+  padding: clamp(12px, 2.5vw, 24px);
+  background: #172521;
+  color: #ebf4e9;
+}
+
+.map-editor::backdrop { background: #06120fd9; }
+.map-editor h2 { margin: 0 0 16px; }
+.editor-controls, .editor-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; }
+.editor-controls { margin-block: 12px; }
+.editor-controls label, .editor-field { display: grid; gap: 4px; font-size: .85rem; }
+.editor-controls input { width: 9rem; padding: .45rem; font: inherit; }
+.editor-controls input[type='number'] { width: 5.5rem; }
+.editor-controls select { max-width: min(14rem, 68vw); }
+.map-editor canvas { display: block; width: 100%; background: #101817; touch-action: none; cursor: crosshair; }
+.editor-actions { justify-content: end; }
+.editor-actions [data-apply] { background: #bce2b8; color: #142521; border: 1px solid #bce2b8; font-weight: 650; }
+.map-editor [data-editor-message] { color: #ffd09d; overflow-wrap: anywhere; }
+.map-editor [data-editor-message]:empty { display: none; }

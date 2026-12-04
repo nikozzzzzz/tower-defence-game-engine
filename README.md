@@ -40,6 +40,12 @@ Open `http://localhost:5173` on the Docker host. For a remote host, use `ssh -L 
 
 Use **Export campaign JSON** to download the active campaign and **Import campaign JSON** to play a campaign file. Importing starts a new battle and loads progress for the imported campaign ID. A file with an error leaves the active battle available.
 
+## Edit maps visually
+
+Open **Edit maps** and choose a map, or select **New map** to start with a route, a build site, and one wave. Use the map tools to add an entrance, move the shared base, insert waypoints on the selected route, and place build sites. Drag a point with **Select and move** or choose a point and enter its X and Y coordinates. Select a build site and a tower to see the tower's range. An entrance can be removed through **Remove route** if its lane is unused by the map's waves.
+
+Select **Apply changes** to validate the draft and update the campaign. If the map is unlocked, the demo opens it. **Cancel** discards the draft. Use **Export campaign JSON** after applying to keep a copy of the updated campaign. Keep IDs stable to preserve existing play records.
+
 ## Author a campaign
 
 Use [the two-map campaign](example/campaign.ts) as a starting point. The public entry point is [`src/index.ts`](src/index.ts).
