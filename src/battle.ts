@@ -2,6 +2,8 @@ import type { Campaign, EnemyDefinition, SpawnGroup, TowerDefinition } from './c
 import { STEP } from './clock';
 import { distance, point, type Point } from './geometry';
 
+const MAX_SPAWNS_PER_TICK = 256;
+
 export type Phase = 'prepare' | 'combat' | 'victory' | 'defeat';
 export interface BattleResult {
   readonly campaignId: string;
@@ -113,7 +115,7 @@ export class Battle {
 
   private spawn() {
     const now = this.waveTicks * STEP;
-    while (true) {
+    for (let i = 0; i < MAX_SPAWNS_PER_TICK; i++) {
       let groupIndex = -1;
       let earliest = Infinity;
       for (const [i, { group, spawned }] of this.pending.entries()) {

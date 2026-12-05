@@ -116,7 +116,7 @@ try {
 
   await openEditor.click();
   await editor.getByRole('button', { name: 'Zoom in' }).click();
-  const area = await canvas.boundingBox();
+  let area = await canvas.boundingBox();
   const pixel = (x, y) => ({ x: area.x + x * area.width / 920, y: area.y + y * area.height / 440 });
   const move = async (x, y) => { const p = pixel(x, y); await page.mouse.move(p.x, p.y); };
   await editor.getByLabel('Map tool').selectOption('pan');
@@ -150,6 +150,37 @@ try {
   await xField.press('Tab');
   assert.equal(await editor.getByRole('button', { name: 'Redo', exact: true }).isDisabled(), true);
   assert.equal(await xField.inputValue(), '242.5');
+
+  await editor.getByLabel('Snap to grid').uncheck();
+  await canvas.scrollIntoViewIfNeeded();
+  area = await canvas.boundingBox();
+  await canvas.evaluate(element => {
+    element.addEventListener('pointerdown', event => { element.dataset.testPointer = String(event.pointerId); }, { once: true });
+  });
+  const [grabX, grabY] = project(242.5, 275);
+  await move(grabX + 8, grabY);
+  await page.mouse.down();
+  await move(grabX + 8 + 40 * scale, grabY);
+  const draggedX = Number(await xField.inputValue());
+  assert.ok(Math.abs(draggedX - 282.5) < 2, `Expected a drag to x=282.5, got ${draggedX}`);
+  await canvas.evaluate(element => {
+    element.dispatchEvent(new PointerEvent('pointercancel', { pointerId: Number(element.dataset.testPointer) }));
+  });
+  await page.mouse.up();
+  assert.equal(await xField.inputValue(), '242.5');
+  await editor.getByRole('button', { name: 'Undo', exact: true }).click();
+  assert.equal(await xField.inputValue(), '250');
+
+  await canvas.scrollIntoViewIfNeeded();
+  area = await canvas.boundingBox();
+  const [originX, originY] = project(250, 275);
+  await move(originX, originY);
+  await page.mouse.down();
+  await move(originX + 25, originY);
+  await move(originX, originY);
+  await page.mouse.up();
+  assert.equal(await xField.inputValue(), '250');
+  assert.equal(await editor.getByRole('button', { name: 'Redo', exact: true }).isEnabled(), true);
 
   await editor.getByLabel('Edit map').selectOption('1');
   await editor.getByLabel('Map point').selectOption('site:1');

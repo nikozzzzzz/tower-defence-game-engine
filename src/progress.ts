@@ -31,15 +31,17 @@ export class Progress {
 
   record(result: BattleResult) {
     const map = this.campaign.maps.find(candidate => candidate.id === result.mapId);
-    if (!map || result.campaignId !== this.campaign.id || typeof result.won !== 'boolean'
-      || !Number.isSafeInteger(result.wavesCleared) || result.wavesCleared < 0 || result.wavesCleared > map.waves.length
-      || !Number.isSafeInteger(result.baseHealth) || result.baseHealth < 0 || result.baseHealth > this.campaign.rules.baseHealth
-      || result.won !== (result.wavesCleared === map.waves.length && result.baseHealth > 0)) return false;
+    const { campaignId, mapId, wavesCleared, baseHealth, won } = result;
+    if (!map || campaignId !== this.campaign.id || typeof won !== 'boolean'
+      || !Number.isSafeInteger(wavesCleared) || wavesCleared < 0 || wavesCleared > map.waves.length
+      || !Number.isSafeInteger(baseHealth) || baseHealth < 0 || baseHealth > this.campaign.rules.baseHealth) return false;
+    if (won ? wavesCleared !== map.waves.length || baseHealth === 0
+      : wavesCleared === map.waves.length || baseHealth !== 0) return false;
     const previous = this.records.get(result.mapId);
     if (previous && (Number(previous.won) > Number(result.won)
       || previous.wavesCleared > result.wavesCleared
       || (previous.wavesCleared === result.wavesCleared && previous.baseHealth >= result.baseHealth))) return false;
-    this.records.set(map.id, { ...result });
+    this.records.set(map.id, { campaignId, mapId, wavesCleared, baseHealth, won });
     return true;
   }
 

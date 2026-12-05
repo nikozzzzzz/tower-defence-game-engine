@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Battle, compileCampaign, Progress, type CampaignDefinition } from '../src';
+import { Battle, compileCampaign, FixedClock, Progress, STEP, type CampaignDefinition } from '../src';
 import { example } from '../example/campaign';
 
 const smallCampaign = {
@@ -78,4 +78,60 @@ test('both example maps can be won with the starter budget', () => {
     }
     assert.equal(battle.result?.won, true, map.id);
   }
+});
+
+test('clock bounds catch-up work and still accumulates ordinary frame fractions', () => {
+  const clock = new FixedClock();
+  let steps = 0;
+  const step = () => { steps++; };
+  clock.advance(1, Number.MAX_VALUE, step);
+  assert.equal(steps, 30);
+  clock.reset();
+  clock.advance(STEP / 2, 1, step);
+  assert.equal(steps, 30);
+  clock.advance(STEP / 2, 1, step);
+  assert.equal(steps, 31);
+});
+
+test('a dense wave resumes queued spawns in authored tie order on the following tick', () => {
+  const source = structuredClone(smallCampaign);
+  source.enemies.scout.speed = 1;
+  const campaign = compileCampaign({
+    ...source,
+    enemies: { ...source.enemies, second: source.enemies.scout },
+    maps: [{
+      ...source.maps[0],
+      waves: [{ name: 'Dense wave', groups: [
+        { enemy: 'scout', lane: 0, count: 150, start: 0, interval: .000001 },
+        { enemy: 'second', lane: 1, count: 150, start: 0, interval: .000001 },
+      ] }],
+    }],
+  });
+  const battle = new Battle(campaign, 'gate');
+  battle.sendWave();
+  battle.tick();
+  assert.equal(battle.snapshot().enemies.length, 2);
+  battle.tick();
+  assert.equal(battle.snapshot().enemies.length, 258);
+  battle.tick();
+  const enemies = battle.snapshot().enemies;
+  assert.equal(enemies.length, 300);
+  assert.ok(enemies.every((enemy, i) => enemy.id === i && enemy.kind === (i % 2 ? 'second' : 'scout')));
+});
+
+test('progress rejects impossible terminal records and drops out-of-schema fields', () => {
+  const campaign = compileCampaign(smallCampaign);
+  const progress = new Progress(campaign);
+  const loss = { campaignId: campaign.id, mapId: 'gate', wavesCleared: 0, baseHealth: 0, won: false };
+  const impossible = [
+    { ...loss, baseHealth: 1 },
+    { ...loss, wavesCleared: 1 },
+    { ...loss, won: true, wavesCleared: 1 },
+  ];
+  for (const result of impossible) assert.equal(progress.record(result), false);
+  const saved = JSON.stringify({ version: 1, campaignId: campaign.id, maps: impossible });
+  assert.equal(new Progress(campaign, saved).best('gate'), undefined);
+  const verbose = { ...loss, details: 'not part of the save format' };
+  assert.equal(progress.record(verbose), true);
+  assert.deepEqual(JSON.parse(progress.serialize()).maps, [loss]);
 });

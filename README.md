@@ -88,6 +88,7 @@ const saved = progress.serialize();
 
 - **Coordinates and timing.** Waypoints and build sites are `[x, y]` pairs in world units. Routes on the same map end at the same base. Lane and site indices start at zero. Enemy speed is in world units per second, and spawn times and fire intervals are in seconds.
 - **Game loop.** The snippet advances ticks directly for a headless run. An interactive client drives `tick()` at 60 Hz, draws `snapshot()`, and uses the boolean return values of `build()` and `sendWave()` to detect rejected commands. See how [the Phaser example](example/main.ts) uses `FixedClock` to convert frame time to simulation ticks.
+- **Work budgets.** `FixedClock` processes up to 30 ticks per update. The battle processes up to 256 enemy spawns per tick and defers any remaining due spawns in order.
 - **Save data.** Keep campaign and map IDs stable. Restore the serialized record with `new Progress(campaign, saved)` and call `unlocked(mapId)` when building the map menu. The client decides whether to enforce map unlocks before constructing a battle.
 
 ## Campaign JSON format

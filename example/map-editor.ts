@@ -1,12 +1,13 @@
 import { CampaignFormatError, compileCampaign, type Campaign, type CampaignDefinition, type MapDefinition, type Waypoint } from '../src';
-import { coveredSegment, mapViewport } from './map-viewport';
+import { mapViewport } from './map-viewport';
+import { drawMapEditor, key, type MapHandle, type Target } from './map-editor-renderer';
 import './map-editor.css';
 
-type Target = { kind: 'base' } | { kind: 'site'; index: number } | { kind: 'point'; lane: number; index: number };
 type Tool = 'select' | 'entrance' | 'base' | 'waypoint' | 'site' | 'pan';
 type DraftState = { definition: CampaignDefinition; mapIndex: number; lane: number; selected?: Target };
-const key = (target: Target) => target.kind === 'base' ? 'base'
-  : target.kind === 'site' ? `site:${target.index}` : `point:${target.lane}:${target.index}`;
+type Drag =
+  | { kind: 'point'; id: number; target: Target; grab: Waypoint; offset: Waypoint; start: Waypoint; original: DraftState }
+  | { kind: 'pan'; id: number; last: Waypoint };
 const bounded = (value: number, max: number) => Math.max(0, Math.min(value, max));
 
 function gap([x, y]: Waypoint, [ax, ay]: Waypoint, [bx, by]: Waypoint) {
@@ -95,7 +96,7 @@ export function createMapEditor(apply: (definition: CampaignDefinition, compiled
   let selected: Target | undefined;
   let zoom = 1;
   let pan: Waypoint = [0, 0];
-  let drag: { kind: 'point'; id: number; original: DraftState } | { kind: 'pan'; id: number; last: Waypoint } | undefined;
+  let drag: Drag | undefined;
   let issue: Target | undefined;
   const past: DraftState[] = [];
   const future: DraftState[] = [];
@@ -116,14 +117,14 @@ export function createMapEditor(apply: (definition: CampaignDefinition, compiled
     message.textContent = '';
     for (const field of dialog.querySelectorAll('[aria-invalid]')) field.removeAttribute('aria-invalid');
   }
-  const edit = (patch: Partial<MapDefinition>) => {
-    if (drag?.kind !== 'point' || draft === drag.original.definition) remember(drag?.kind === 'point' ? drag.original : undefined);
+  const edit = (patch: Partial<MapDefinition>, track = true) => {
+    if (track) remember();
     draft = { ...draft, maps: draft.maps.map((entry, i) => i === mapIndex ? { ...entry, ...patch } : entry) };
     clearIssue();
   };
 
   function targets() {
-    const result: { target: Target; label: string; at: Waypoint }[] = [{ target: { kind: 'base' }, label: 'Base', at: base() }];
+    const result: MapHandle[] = [{ target: { kind: 'base' }, label: 'Base', at: base() }];
     for (const [lane, route] of map().routes.entries()) {
       for (const [index, at] of route.slice(0, -1).entries()) {
         const label = index === 0 ? `Entrance ${lane + 1}` : `Route ${lane + 1}, waypoint ${index}`;
@@ -140,103 +141,28 @@ export function createMapEditor(apply: (definition: CampaignDefinition, compiled
     return mapViewport([canvas.width, canvas.height], [draft.width, draft.height], zoom, pan);
   }
 
-  function ring([x, y]: Waypoint, radius: number, color: string, fill?: string) {
-    ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
-    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
-    ctx.strokeStyle = color;
-    ctx.stroke();
-  }
-
-  function draw() {
-    const { left, top, scale, project } = view();
-    ctx.fillStyle = '#101817';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = '#1b312d';
-    ctx.fillRect(left, top, draft.width * scale, draft.height * scale);
-    ctx.strokeStyle = '#456259';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(left, top, draft.width * scale, draft.height * scale);
-    if (grid.checked) {
-      const step = Number(gridSize.value) * scale;
-      if (step >= 8 && Number.isFinite(step)) {
-        const right = Math.min(canvas.width, left + draft.width * scale);
-        const bottom = Math.min(canvas.height, top + draft.height * scale);
-        const start = (offset: number) => offset + Math.max(1, Math.ceil(-offset / step)) * step;
-        ctx.beginPath();
-        for (let x = start(left); x < right; x += step) {
-          ctx.moveTo(x, Math.max(top, 0));
-          ctx.lineTo(x, bottom);
-        }
-        for (let y = start(top); y < bottom; y += step) {
-          ctx.moveTo(Math.max(left, 0), y);
-          ctx.lineTo(right, y);
-        }
-        ctx.strokeStyle = '#ffffff14';
-        ctx.stroke();
-      }
-    }
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    for (const [i, route] of map().routes.entries()) {
-      const [first, ...rest] = route.map(project);
-      ctx.beginPath();
-      ctx.moveTo(...first);
-      for (const at of rest) ctx.lineTo(...at);
-      ctx.strokeStyle = i === lane ? '#e1ab71' : '#7c9390';
-      ctx.lineWidth = i === lane ? 4 : 2;
-      ctx.stroke();
-    }
-    ctx.lineWidth = 2;
-    let coverageText = '';
-    if (selected?.kind === 'site') {
-      const range = draft.towers[towerList.value].range;
-      const at = map().sites[selected.index];
-      ring(project(at), Math.min(range * scale, 2 * canvas.width), '#8cdbf6', '#8cdbf622');
-      ctx.beginPath();
-      let covered = 0;
-      for (const route of map().routes) {
-        let reached = false;
-        for (let i = 1; i < route.length; i++) {
-          const segment = coveredSegment(route[i - 1], route[i], at, range);
-          if (!segment) continue;
-          reached = true;
-          ctx.moveTo(...project(segment[0]));
-          ctx.lineTo(...project(segment[1]));
-        }
-        if (reached) covered++;
-      }
-      ctx.strokeStyle = '#75e6e3';
-      ctx.lineWidth = 4;
-      ctx.stroke();
-      ctx.lineWidth = 2;
-      coverageText = `${covered} of ${map().routes.length} routes in range`;
-    }
+  function draw(handles = targets()) {
+    const coverageText = drawMapEditor(ctx, {
+      viewport: view(), width: draft.width, height: draft.height, gridSpacing: grid.checked ? Number(gridSize.value) : undefined,
+      map: map(), lane, selected, issue, towerRange: draft.towers[towerList.value].range, handles,
+    });
     if (coverage.textContent !== coverageText) coverage.textContent = coverageText;
-    for (const { target, at } of targets()) {
-      const center = project(at);
-      const active = selected && key(selected) === key(target);
-      const color = target.kind === 'base' ? '#f2c77e' : target.kind === 'site' ? '#8cdbf6'
-        : target.index === 0 ? '#8be1ac' : '#e3dfd3';
-      ring(center, target.kind === 'base' ? 9 : 5, color, '#142521');
-      if (issue && key(issue) === key(target)) ring(center, 14, '#ff9e84');
-      else if (active) ring(center, 13, '#fff5dc');
-    }
   }
 
-  function selection() {
-    const target = targets().find(item => selected && key(item.target) === key(selected));
+  function selection(handles = targets()) {
+    const target = handles.find(item => selected && key(item.target) === key(selected));
     pointList.value = target ? key(target.target) : '';
     xInput.disabled = yInput.disabled = !target;
     xInput.value = target ? String(target.at[0]) : '';
     yInput.value = target ? String(target.at[1]) : '';
     button('remove-point').disabled = !selected || selected.kind === 'base' || (selected.kind === 'point' && selected.index === 0);
-    draw();
+    draw(handles);
   }
 
   function refreshPoints() {
-    pointList.replaceChildren(new Option('Select a point', ''), ...targets().map(({ target, label }) => new Option(label, key(target))));
-    selection();
+    const handles = targets();
+    pointList.replaceChildren(new Option('Select a point', ''), ...handles.map(({ target, label }) => new Option(label, key(target))));
+    selection(handles);
   }
 
   function refreshLanes() {
@@ -254,14 +180,18 @@ export function createMapEditor(apply: (definition: CampaignDefinition, compiled
     refreshLanes();
   }
 
-  function place(target: Target, at: Waypoint) {
-    const before = target.kind === 'base' ? base()
+  function coordinates(target: Target) {
+    return target.kind === 'base' ? base()
       : target.kind === 'site' ? map().sites[target.index] : map().routes[target.lane][target.index];
+  }
+
+  function place(target: Target, at: Waypoint, track = true) {
+    const before = coordinates(target);
     if (before[0] === at[0] && before[1] === at[1]) return;
-    if (target.kind === 'base') edit({ routes: map().routes.map(route => [...route.slice(0, -1), at]) });
-    else if (target.kind === 'site') edit({ sites: map().sites.map((point, i) => i === target.index ? at : point) });
+    if (target.kind === 'base') edit({ routes: map().routes.map(route => [...route.slice(0, -1), at]) }, track);
+    else if (target.kind === 'site') edit({ sites: map().sites.map((point, i) => i === target.index ? at : point) }, track);
     else edit({ routes: map().routes.map((route, i) => i === target.lane
-      ? route.map((point, j) => j === target.index ? at : point) : route) });
+      ? route.map((point, j) => j === target.index ? at : point) : route) }, track);
     selection();
   }
 
@@ -298,6 +228,7 @@ export function createMapEditor(apply: (definition: CampaignDefinition, compiled
 
   canvas.addEventListener('wheel', event => {
     event.preventDefault();
+    if (drag) return;
     zoomAt(event.deltaY < 0 ? 1.25 : .8, screenPoint(event));
   }, { passive: false });
   canvas.onpointerdown = event => {
@@ -343,18 +274,22 @@ export function createMapEditor(apply: (definition: CampaignDefinition, compiled
       }
       case 'select': {
         const { project } = view();
+        const handles = targets();
         let nearest = 15;
         selected = undefined;
-        for (const { target, at } of targets()) {
+        for (const { target, at } of handles) {
           const [x, y] = project(at);
           const distance = Math.hypot(x - screen[0], y - screen[1]);
           if (distance < nearest) { selected = target; nearest = distance; }
         }
         if (selected) {
-          drag = { kind: 'point', id: event.pointerId, original: capture() };
+          const start = coordinates(selected);
+          const [x, y] = project(start);
+          drag = { kind: 'point', id: event.pointerId, target: selected, grab: screen, start,
+            offset: [x - screen[0], y - screen[1]], original: capture() };
           canvas.setPointerCapture(event.pointerId);
         }
-        selection();
+        selection(handles);
         break;
       }
     }
@@ -366,11 +301,26 @@ export function createMapEditor(apply: (definition: CampaignDefinition, compiled
       pan = [pan[0] + screen[0] - drag.last[0], pan[1] + screen[1] - drag.last[1]];
       drag.last = screen;
       draw();
-    } else if (selected) place(selected, world(screen));
+    } else {
+      const at = screen[0] === drag.grab[0] && screen[1] === drag.grab[1]
+        ? drag.start : world([screen[0] + drag.offset[0], screen[1] + drag.offset[1]]);
+      place(drag.target, at, false);
+    }
   };
-  canvas.onlostpointercapture = () => { drag = undefined; };
+  function finishDrag(event: PointerEvent, cancel: boolean) {
+    if (drag?.id !== event.pointerId) return;
+    const finished = drag;
+    drag = undefined;
+    if (finished.kind === 'pan') return;
+    const [x, y] = coordinates(finished.target);
+    if (cancel) place(finished.target, finished.start, false);
+    else if (x !== finished.start[0] || y !== finished.start[1]) remember(finished.original);
+  }
+  canvas.onpointerup = event => finishDrag(event, false);
+  canvas.onpointercancel = canvas.onlostpointercapture = event => finishDrag(event, true);
 
   function restore(from: DraftState[], to: DraftState[]) {
+    if (drag) return;
     const state = from.pop();
     if (!state) return;
     to.push(capture());
@@ -389,7 +339,7 @@ export function createMapEditor(apply: (definition: CampaignDefinition, compiled
   button('fit').onclick = fit;
   button('zoom-in').onclick = () => zoomAt(1.25);
   button('zoom-out').onclick = () => zoomAt(.8);
-  grid.onchange = gridSize.onchange = draw;
+  grid.onchange = gridSize.onchange = () => draw();
   dialog.onkeydown = event => {
     if (!(event.ctrlKey || event.metaKey) || event.altKey || drag || event.target instanceof HTMLInputElement) return;
     const command = event.key.toLowerCase();
@@ -408,7 +358,7 @@ export function createMapEditor(apply: (definition: CampaignDefinition, compiled
     refreshMaps();
   };
   laneList.onchange = () => { lane = Number(laneList.value); draw(); };
-  towerList.onchange = draw;
+  towerList.onchange = () => draw();
   pointList.onchange = () => {
     selected = targets().find(({ target }) => key(target) === pointList.value)?.target;
     selection();
